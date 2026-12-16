@@ -43,6 +43,7 @@ def main() -> int:
             locale="hr-HR",
         )
         page = ctx.new_page()
+        page.set_default_timeout(60000)
 
         for scrape in SCRAPERS:
             try:
