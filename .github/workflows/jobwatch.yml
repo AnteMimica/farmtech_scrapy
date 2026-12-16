@@ -41,7 +41,7 @@ jobs:
           TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
           TWILIO_TO: ${{ secrets.TWILIO_TO }}
           HEADLESS: "1"
-        run: python run.py
+        run: python -u run.py
 
       - name: Commit updated seen.db
         run: |
