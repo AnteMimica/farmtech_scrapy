@@ -42,7 +42,11 @@ def _settle(page: Page, timeout: int = 20000):
 
 
 def scrape(page: Page) -> list[Job]:
-    page.goto(URL, wait_until="networkidle", timeout=30000)
+    page.goto(
+    "https://burzarada.hzz.hr/Posloprimac_RadnaMjesta.aspx",
+    wait_until="domcontentloaded",
+    timeout=180000
+)
 
     # --- Step 1: open the Županije panel -------------------------------------
     # The toggle: <a ... data-action="toggle" data-side="left" ...>Županije</a>
