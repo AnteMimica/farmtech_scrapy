@@ -42,14 +42,17 @@ def main() -> int:
             ),
             locale="hr-HR",
         )
-        page = ctx.new_page()
-        page.set_default_timeout(60000)
-
         for scrape in SCRAPERS:
+            page = ctx.new_page()
+            page.set_default_timeout(60000)
+            page.set_default_navigation_timeout(180000)
+        
             try:
                 all_jobs.extend(scrape(page))
             except Exception as e:
                 print(f"[warn] {scrape.__module__} failed: {e}", file=sys.stderr)
+            finally:
+                page.close()
 
         browser.close()
 
