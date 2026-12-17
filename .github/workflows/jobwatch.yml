@@ -2,7 +2,6 @@ name: JobWatch
 
 on:
   schedule:
-    # Every 30 min, Mon–Fri, 06:00–16:30 UTC (≈ 08:00–18:30 Zagreb summer / 07:00–17:30 winter)
     - cron: "0,30 6-16 * * 1-5"
   workflow_dispatch: {}
 
@@ -16,6 +15,7 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,6 +31,39 @@ jobs:
           pip install playwright python-dotenv twilio
           python -m playwright install --with-deps chromium
 
+      - name: Connect to NordVPN Croatia
+        env:
+          NORDVPN_USER: ${{ secrets.NORDVPN_USER }}
+          NORDVPN_PASSWORD: ${{ secrets.NORDVPN_PASSWORD }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openvpn
+
+          umask 077
+          printf '%s\n%s\n' "$NORDVPN_USER" "$NORDVPN_PASSWORD" > /tmp/vpn-auth.txt
+
+          sudo openvpn \
+            --config croatia.ovpn \
+            --auth-user-pass /tmp/vpn-auth.txt \
+            --auth-nocache \
+            --route-nopull \
+            --route 195.29.211.216 255.255.255.255 \
+            --daemon \
+            --writepid /tmp/openvpn.pid \
+            --log /tmp/openvpn.log
+
+          for i in {1..30}; do
+            if sudo grep -q "Initialization Sequence Completed" /tmp/openvpn.log; then
+              echo "VPN connected successfully"
+              ip route get 195.29.211.216
+              exit 0
+            fi
+            sleep 2
+          done
+
+          sudo cat /tmp/openvpn.log
+          exit 1
+
       - name: Test website connectivity
         run: |
           for url in \
@@ -38,7 +71,9 @@ jobs:
             "https://www.ljekarnasdz.hr/natjecajizaposao"
           do
             echo "Testing: $url"
-            curl -sSL --connect-timeout 20 --max-time 60 \
+            curl -sSL -b "" \
+              --connect-timeout 60 \
+              --max-time 180 \
               -o /dev/null \
               -w "HTTP: %{http_code} | Connection: %{time_connect}s | Total: %{time_total}s\n" \
               "$url" || echo "CONNECTION FAILED"
@@ -56,9 +91,17 @@ jobs:
           HEADLESS: "1"
         run: python -u run.py
 
+      - name: Disconnect NordVPN
+        if: always()
+        run: |
+          if [ -f /tmp/openvpn.pid ]; then
+            sudo kill "$(sudo cat /tmp/openvpn.pid)" || true
+          fi
+          sudo rm -f /tmp/vpn-auth.txt
+
       - name: Commit updated seen.db
         run: |
-          git config user.name  "jobwatch-bot"
+          git config user.name "jobwatch-bot"
           git config user.email "actions@github.com"
           if ! git diff --quiet -- seen.db 2>/dev/null || [ -n "$(git status --porcelain seen.db)" ]; then
             git add seen.db
