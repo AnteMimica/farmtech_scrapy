@@ -72,8 +72,8 @@ jobs:
           do
             echo "Testing: $url"
             curl -sSL -b "" \
-              --connect-timeout 60 \
-              --max-time 180 \
+              --connect-timeout 180 \
+              --max-time 300 \
               -o /dev/null \
               -w "HTTP: %{http_code} | Connection: %{time_connect}s | Total: %{time_total}s\n" \
               "$url" || echo "CONNECTION FAILED"
