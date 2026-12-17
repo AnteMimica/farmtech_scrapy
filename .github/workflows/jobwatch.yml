@@ -31,6 +31,19 @@ jobs:
           pip install playwright python-dotenv twilio
           python -m playwright install --with-deps chromium
 
+      - name: Test website connectivity
+        run: |
+          for url in \
+            "https://burzarada.hzz.hr/Posloprimac_RadnaMjesta.aspx" \
+            "https://www.ljekarnasdz.hr/natjecajizaposao"
+          do
+            echo "Testing: $url"
+            curl -sSL --connect-timeout 20 --max-time 60 \
+              -o /dev/null \
+              -w "HTTP: %{http_code} | Connection: %{time_connect}s | Total: %{time_total}s\n" \
+              "$url" || echo "CONNECTION FAILED"
+          done
+
       - name: Run scraper
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
