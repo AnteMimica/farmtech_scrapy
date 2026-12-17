@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   watch:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -67,6 +67,7 @@ jobs:
               --config "$server.ovpn" \
               --auth-user-pass /tmp/vpn-auth.txt \
               --auth-nocache \
+              --disable-dco \
               --route-nopull \
               --route 195.29.211.216 255.255.255.255 \
               --daemon \
@@ -97,7 +98,7 @@ jobs:
 
             echo "Testing HZZ connectivity via $server"
 
-            if status=$(curl -4 -sSL -b "" \
+            if status=$(curl -4 -vL -b "" \
               --connect-timeout 180 \
               --max-time 300 \
               --max-redirs 10 \
