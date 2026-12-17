@@ -45,7 +45,7 @@ def scrape(page: Page) -> list[Job]:
     page.goto(
     "https://burzarada.hzz.hr/Posloprimac_RadnaMjesta.aspx",
     wait_until="domcontentloaded",
-    timeout=180000
+    timeout=300000
 )
 
     # --- Step 1: open the Županije panel -------------------------------------
