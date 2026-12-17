@@ -45,7 +45,7 @@ def main() -> int:
         for scrape in SCRAPERS:
             page = ctx.new_page()
             page.set_default_timeout(60000)
-            page.set_default_navigation_timeout(180000)
+            page.set_default_navigation_timeout(300000)
         
             try:
                 all_jobs.extend(scrape(page))
