@@ -42,42 +42,89 @@ jobs:
           umask 077
           printf '%s\n%s\n' "$NORDVPN_USER" "$NORDVPN_PASSWORD" > /tmp/vpn-auth.txt
 
-          sudo openvpn \
-            --config croatia.ovpn \
-            --auth-user-pass /tmp/vpn-auth.txt \
-            --auth-nocache \
-            --route-nopull \
-            --route 195.29.211.216 255.255.255.255 \
-            --daemon \
-            --writepid /tmp/openvpn.pid \
-            --log /tmp/openvpn.log
-
-          for i in {1..30}; do
-            if sudo grep -q "Initialization Sequence Completed" /tmp/openvpn.log; then
-              echo "VPN connected successfully"
-              ip route get 195.29.211.216
-              exit 0
+          disconnect_vpn() {
+            if [ -f /tmp/openvpn.pid ]; then
+              sudo kill "$(sudo cat /tmp/openvpn.pid)" 2>/dev/null || true
+              sleep 5
+              sudo rm -f /tmp/openvpn.pid
             fi
-            sleep 2
-          done
+          }
 
-          sudo cat /tmp/openvpn.log
-          exit 1
+          for server in hr80 hr79 hr78 hr77 hr76; do
+            echo "================================"
+            echo "Trying VPN server: $server"
+            echo "================================"
 
-      - name: Test website connectivity
-        run: |
-          for url in \
-            "https://burzarada.hzz.hr/Posloprimac_RadnaMjesta.aspx" \
-            "https://www.ljekarnasdz.hr/natjecajizaposao"
-          do
-            echo "Testing: $url"
-            curl -sSL -b "" \
+            disconnect_vpn
+            sudo rm -f /tmp/openvpn.log
+
+            if [ ! -f "$server.ovpn" ]; then
+              echo "Configuration file missing: $server.ovpn"
+              continue
+            fi
+
+            if ! sudo openvpn \
+              --config "$server.ovpn" \
+              --auth-user-pass /tmp/vpn-auth.txt \
+              --auth-nocache \
+              --route-nopull \
+              --route 195.29.211.216 255.255.255.255 \
+              --daemon \
+              --writepid /tmp/openvpn.pid \
+              --log /tmp/openvpn.log; then
+              echo "Could not start $server"
+              continue
+            fi
+
+            connected=false
+
+            for i in {1..30}; do
+              if sudo grep -q "Initialization Sequence Completed" /tmp/openvpn.log; then
+                connected=true
+                break
+              fi
+              sleep 2
+            done
+
+            if [ "$connected" = false ]; then
+              echo "VPN connection failed: $server"
+              sudo tail -n 30 /tmp/openvpn.log || true
+              continue
+            fi
+
+            echo "VPN connected: $server"
+            ip route get 195.29.211.216
+
+            echo "Testing HZZ connectivity via $server"
+
+            if status=$(curl -4 -sSL -b "" \
               --connect-timeout 180 \
               --max-time 300 \
+              --max-redirs 10 \
               -o /dev/null \
-              -w "HTTP: %{http_code} | Connection: %{time_connect}s | Total: %{time_total}s\n" \
-              "$url" || echo "CONNECTION FAILED"
+              -w "%{http_code}" \
+              "https://burzarada.hzz.hr/Posloprimac_RadnaMjesta.aspx") \
+              && [ "$status" = "200" ]; then
+              echo "SUCCESS: HZZ accessible via $server"
+              exit 0
+            fi
+
+            echo "HZZ failed via $server. HTTP: $status"
+            sudo tail -n 20 /tmp/openvpn.log || true
           done
+
+          disconnect_vpn
+          echo "ERROR: All Croatian VPN servers failed"
+          exit 1
+
+      - name: Test Ljekarne connectivity
+        run: |
+          curl -sSL -b "" \
+            --connect-timeout 60 \
+            --max-time 120 \
+            -o /dev/null \
+            -w "HTTP: %{http_code} | Connection: %{time_connect}s | Total: %{time_total}s\n" \
+            "https://www.ljekarnasdz.hr/natjecajizaposao" || echo "CONNECTION FAILED"
 
       - name: Run scraper
         env:
@@ -96,6 +143,7 @@ jobs:
         run: |
           if [ -f /tmp/openvpn.pid ]; then
             sudo kill "$(sudo cat /tmp/openvpn.pid)" || true
+            sudo rm -f /tmp/openvpn.pid
           fi
           sudo rm -f /tmp/vpn-auth.txt
 
